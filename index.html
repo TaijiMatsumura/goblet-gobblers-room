@@ -1,0 +1,1031 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ゴブレットゴブラーズ 部屋コード対戦</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#e9dfcd; --bg2:#dfd0b4; --card:#f7f0df; --card2:#efe4cb;
+    --ink:#33241a; --sub:#7a6552; --line:#d8c6a4;
+    --green:#17453a; --green-ink:#f4ecd9; --green-soft:#dce5d2;
+    --board:#c99a63; --board-edge:#a87c48; --cell:#e3c493; --cell-in:#d9b57e;
+    --orange:#e8722a; --orange-d:#c2531a; --blue:#1f8fb4; --blue-d:#146c8a;
+    --danger:#b3372c; --ok:#2e7d4f; --warn:#a86a12;
+    --shadow:0 10px 28px rgba(84,55,20,.18);
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#201914; --bg2:#191209; --card:#2d2118; --card2:#382a1e;
+      --ink:#f2e7d3; --sub:#c2ab8d; --line:#4d3a28;
+      --green:#2c6b58; --green-ink:#f4ecd9; --green-soft:#2c4238;
+      --board:#8a6238; --board-edge:#6d4c2a; --cell:#a87c48; --cell-in:#97703f;
+      --shadow:0 10px 28px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"M PLUS Rounded 1c",system-ui,sans-serif;
+    background:radial-gradient(120% 70% at 50% 0%, var(--bg) 0%, var(--bg2) 100%);
+    color:var(--ink); min-height:100dvh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button{font-family:inherit; cursor:pointer; min-height:44px}
+  button:disabled{cursor:default; opacity:.45}
+  .wrap{max-width:640px; margin:0 auto; padding:18px 16px 40px}
+  h1{font-family:"Zen Maru Gothic",sans-serif; font-size:clamp(26px,7vw,38px); font-weight:900; margin:6px 0 2px; letter-spacing:.02em; text-align:center}
+  .tagline{text-align:center; color:var(--sub); font-weight:700; margin:0 0 18px; font-size:14px}
+  .hidden{display:none !important}
+
+  /* ---------- lobby ---------- */
+  .tabs{display:flex; gap:6px; background:var(--card2); border:1px solid var(--line); border-radius:999px; padding:5px; margin-bottom:14px}
+  .tabs button{flex:1; border:0; background:transparent; border-radius:999px; font-weight:800; font-size:15px; color:var(--sub); padding:10px 4px}
+  .tabs button[aria-selected="true"]{background:var(--green); color:var(--green-ink); box-shadow:var(--shadow)}
+  .panel{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px 18px}
+  .panel h2{font-family:"Zen Maru Gothic",sans-serif; margin:0 0 6px; font-size:20px}
+  .panel p{color:var(--sub); font-weight:600; font-size:14px; line-height:1.65; margin:0 0 14px}
+  .field-label{font-weight:800; font-size:13px; color:var(--sub); margin:16px 0 8px}
+  .seg{display:flex; gap:8px}
+  .seg button{flex:1; border:2px solid var(--line); background:var(--card2); color:var(--ink); border-radius:14px; font-weight:800; font-size:15px; padding:10px 6px; display:flex; align-items:center; justify-content:center; gap:8px}
+  .seg button[aria-pressed="true"]{border-color:var(--green); background:var(--green-soft)}
+  .dot{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 5px rgba(0,0,0,.25)}
+  .dot.o{background:var(--orange)} .dot.b{background:var(--blue)}
+  .code-display{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:clamp(24px,7.5vw,34px); font-weight:800;
+    letter-spacing:.14em; text-align:center; background:var(--card2); border:2px dashed var(--board-edge);
+    border-radius:16px; padding:16px 8px; margin:6px 0 12px; user-select:all; word-break:break-all;
+  }
+  .row{display:flex; gap:8px; flex-wrap:wrap}
+  .row > *{flex:1}
+  .btn{border:0; border-radius:14px; font-weight:800; font-size:16px; padding:13px 16px; background:var(--green); color:var(--green-ink); box-shadow:var(--shadow)}
+  .btn:active{transform:translateY(1px)}
+  .btn.sub{background:var(--card2); color:var(--ink); border:2px solid var(--line); box-shadow:none}
+  .btn.big{width:100%; font-size:18px; padding:16px; margin-top:16px}
+  input.code{
+    width:100%; font-family:ui-monospace,Menlo,monospace; font-size:24px; font-weight:800; letter-spacing:.18em;
+    text-align:center; text-transform:uppercase; padding:14px 8px; border-radius:14px;
+    border:2px solid var(--line); background:var(--card2); color:var(--ink); min-height:60px;
+  }
+  input.code:focus{outline:3px solid var(--green); outline-offset:1px}
+  .note{font-size:12.5px; color:var(--sub); font-weight:600; line-height:1.7; margin-top:14px}
+  .error{background:#f6ddd8; color:#7c241b; border:1px solid #dfa49b; border-radius:12px; padding:12px 14px; font-weight:700; font-size:14px; line-height:1.6; margin-top:14px}
+  @media (prefers-color-scheme: dark){ .error{background:#45231e; color:#f3c4bb; border-color:#6e3a32} }
+  .howto{margin-top:16px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:6px 18px}
+  .howto summary{font-weight:800; padding:14px 0; cursor:pointer; min-height:44px; display:flex; align-items:center}
+  .howto ul{margin:0 0 16px; padding-left:1.25em; color:var(--sub); font-weight:600; font-size:14px; line-height:1.85}
+
+  /* ---------- game ---------- */
+  .topbar{display:flex; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap}
+  .chip{display:inline-flex; align-items:center; gap:7px; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:8px 13px; font-weight:800; font-size:13px; min-height:40px}
+  .chip .lamp{width:10px;height:10px;border-radius:50%;background:var(--warn);flex:none}
+  .chip .lamp.on{background:var(--ok)} .chip .lamp.off{background:var(--danger)}
+  .chip button{border:0;background:transparent;font-weight:800;color:var(--green);padding:2px 2px;min-height:32px;font-size:13px}
+  @media (prefers-color-scheme: dark){ .chip button{color:#8fd0b6} }
+  .topbar .spacer{flex:1}
+  .icon-btn{border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; font-weight:800; font-size:13px; padding:8px 14px}
+  .status{
+    text-align:center; background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:14px 16px 12px; margin-bottom:14px;
+  }
+  .status .main{font-family:"Zen Maru Gothic",sans-serif; font-size:clamp(22px,6vw,30px); font-weight:900; line-height:1.25}
+  .status .sub{color:var(--sub); font-weight:700; font-size:13.5px; margin-top:3px; line-height:1.6}
+  .score{display:flex; justify-content:center; gap:10px; margin-top:10px; flex-wrap:wrap}
+  .score .s{display:inline-flex; align-items:center; gap:7px; font-weight:800; font-size:14px; background:var(--card2); border-radius:999px; padding:6px 14px}
+  .score .s.turn{outline:3px solid var(--green); outline-offset:1px}
+  .banner{
+    border-radius:14px; padding:12px 14px; font-weight:800; font-size:14px; line-height:1.65; margin-bottom:12px;
+    background:var(--green-soft); border:1px solid var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+  }
+  .banner .grow{flex:1; min-width:180px}
+  .banner button{border:0; border-radius:10px; padding:9px 14px; font-weight:800; background:var(--green); color:var(--green-ink)}
+  .banner button.ghost{background:transparent; color:var(--ink); border:2px solid var(--line)}
+
+  .reserve{display:flex; align-items:center; gap:10px; margin:8px 2px}
+  .reserve .who{font-weight:800; font-size:14px; display:flex; align-items:center; gap:7px; min-width:118px}
+  .reserve .who .presence{font-size:11px; color:var(--sub); font-weight:700; display:block}
+  .reserve .pieces{display:flex; gap:8px; flex:1; justify-content:flex-end}
+  .piece-btn{
+    position:relative; border:2px solid transparent; background:transparent; border-radius:16px;
+    width:72px; height:72px; padding:2px; display:flex; align-items:flex-end; justify-content:center;
+  }
+  .piece-btn svg{pointer-events:none}
+  .piece-btn.selected{border-color:var(--green); background:var(--green-soft); transform:translateY(-4px)}
+  .piece-btn .count{
+    position:absolute; top:-4px; right:-2px; background:var(--ink); color:var(--card);
+    font-size:12px; font-weight:800; border-radius:999px; padding:2px 8px; pointer-events:none;
+  }
+  .piece-btn.empty{opacity:.22; filter:grayscale(.6)}
+  @media (max-width:430px){
+    .reserve .who{min-width:96px; font-size:13px}
+    .piece-btn{width:62px;height:62px}
+  }
+
+  .board{
+    background:linear-gradient(160deg, var(--board), var(--board-edge));
+    border-radius:26px; padding:12px; box-shadow:var(--shadow), inset 0 2px 0 rgba(255,255,255,.25);
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(0,1fr)); gap:10px;
+    width:min(100%, 540px); margin:0 auto; aspect-ratio:1;
+  }
+  .cell{
+    position:relative; border:0; border-radius:18px; background:linear-gradient(165deg, var(--cell), var(--cell-in));
+    box-shadow:inset 0 3px 10px rgba(90,55,10,.35), inset 0 -2px 0 rgba(255,255,255,.3);
+    display:flex; align-items:flex-end; justify-content:center; padding:4px; min-height:0; min-width:0; overflow:hidden;
+  }
+  .cell svg{pointer-events:none; filter:drop-shadow(0 4px 4px rgba(60,35,5,.35)); max-width:94%; max-height:94%; height:auto}
+  .piece-btn svg{max-width:100%; height:auto}
+  .cell.legal{outline:4px solid var(--green); outline-offset:-4px}
+  .cell.legal::after{
+    content:""; position:absolute; inset:auto auto 10px 50%; transform:translateX(-50%);
+    width:14px;height:14px;border-radius:50%;background:var(--green);opacity:.55; pointer-events:none;
+  }
+  .cell.selected{outline:4px solid var(--ink); outline-offset:-4px}
+  .cell.selected svg{transform:translateY(-8px)}
+  .cell.last{box-shadow:inset 0 3px 10px rgba(90,55,10,.35), inset 0 0 0 4px rgba(255,255,255,.55)}
+  .cell.win{background:linear-gradient(165deg,#ffe9a8,#f5cf6e)}
+  .cell .stack{
+    position:absolute; left:8px; bottom:8px; display:flex; gap:3px; pointer-events:none;
+  }
+  .cell .stack i{width:7px;height:7px;border-radius:50%;background:rgba(60,35,5,.45); display:block}
+  .cell.danger{outline:4px solid var(--danger); outline-offset:-4px}
+
+  .controls{display:flex; gap:8px; margin-top:16px; flex-wrap:wrap}
+  .controls .btn{flex:1; min-width:130px}
+  .toast{
+    position:fixed; left:50%; bottom:calc(22px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    transform:translateX(-50%) translateY(20px); background:var(--ink); color:var(--card);
+    font-weight:800; font-size:14px; padding:12px 20px; border-radius:999px; opacity:0; pointer-events:none;
+    transition:opacity .25s, transform .25s; z-index:50; max-width:92vw; text-align:center; box-shadow:var(--shadow);
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  .modal-back{position:fixed; inset:0; background:rgba(30,18,8,.55); display:flex; align-items:flex-end; justify-content:center; z-index:40; padding:0}
+  .modal{background:var(--card); color:var(--ink); border-radius:24px 24px 0 0; max-width:640px; width:100%; max-height:86dvh; overflow:auto; padding:22px 20px calc(22px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
+  @media (min-width:700px){ .modal-back{align-items:center; padding:20px} .modal{border-radius:24px} }
+  .modal h2{font-family:"Zen Maru Gothic",sans-serif; margin:0 0 10px; font-size:22px}
+  .modal ul{padding-left:1.25em; line-height:1.9; font-weight:600; color:var(--sub); font-size:14.5px; margin:0 0 16px}
+  .modal b{color:var(--ink)}
+
+  @keyframes pop{0%{transform:scale(.6)}55%{transform:scale(1.12)}100%{transform:scale(1)}}
+  .cell.pop svg{animation:pop .32s ease}
+  @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+  .cell.win svg{animation:bounce .7s ease infinite}
+  @media (prefers-reduced-motion: reduce){
+    .cell.pop svg,.cell.win svg{animation:none}
+    .toast{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= LOBBY ================= -->
+  <section id="lobby">
+    <h1>ゴブレットゴブラーズ</h1>
+    <p class="tagline">大きいゴブラーが小さいのをパクッ。3つ並べたら勝ち。</p>
+
+    <div class="tabs" role="tablist" aria-label="遊び方を選ぶ">
+      <button role="tab" id="tab-create" aria-selected="true">部屋を作る</button>
+      <button role="tab" id="tab-join" aria-selected="false">部屋に入る</button>
+      <button role="tab" id="tab-local" aria-selected="false">同じ端末で</button>
+    </div>
+
+    <div class="panel" id="panel-create">
+      <h2>部屋を作って、コードを送る</h2>
+      <p>このページを相手にも開いてもらって、下の部屋コードを入力してもらえば対戦が始まるよ。コードは推測しにくいランダム12文字。</p>
+      <div class="code-display" id="new-code">––––-––––-––––</div>
+      <div class="row">
+        <button class="btn sub" id="copy-code">コードをコピー</button>
+        <button class="btn sub" id="regen-code">作り直す</button>
+      </div>
+      <div class="field-label">あなたの色</div>
+      <div class="seg" id="create-color">
+        <button data-color="o" aria-pressed="true"><span class="dot o"></span>オレンジ（先手）</button>
+        <button data-color="b" aria-pressed="false"><span class="dot b"></span>あお（後手）</button>
+      </div>
+      <button class="btn big" id="do-create">この部屋で待つ</button>
+      <p class="note">盤面は公開の中継サーバー（MQTT）を通して同期されるよ。コードを知っている人は誰でも入れるから、知らない人にコードを渡さないでね。個人情報は送られないよ。</p>
+    </div>
+
+    <div class="panel hidden" id="panel-join">
+      <h2>部屋コードを入れる</h2>
+      <p>相手からもらった12文字のコードを入力してね。途中で閉じても、同じコード・同じ色で入り直せば盤面はそのまま残っているよ。</p>
+      <input class="code" id="join-code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="部屋コード">
+      <div class="field-label">あなたの色</div>
+      <div class="seg" id="join-color">
+        <button data-color="auto" aria-pressed="true">おまかせ</button>
+        <button data-color="o" aria-pressed="false"><span class="dot o"></span>オレンジ</button>
+        <button data-color="b" aria-pressed="false"><span class="dot b"></span>あお</button>
+      </div>
+      <button class="btn big" id="do-join">部屋に入る</button>
+      <p class="note">まだ誰もいないコードなら、そのまま新しい部屋として始まるよ。両方の色が埋まっている部屋では観戦になるよ。</p>
+    </div>
+
+    <div class="panel hidden" id="panel-local">
+      <h2>同じ端末でふたり対戦</h2>
+      <p>通信なしで、この画面を交代でタップして遊ぶモード。ルールの確認や、相手を待つ間の練習にも。</p>
+      <button class="btn big" id="do-local">対戦をはじめる</button>
+    </div>
+
+    <div class="error hidden" id="lobby-error" role="alert"></div>
+
+    <details class="howto">
+      <summary>遊び方</summary>
+      <ul>
+        <li>各プレイヤーは小・中・大のゴブラーを2つずつ持っているよ。</li>
+        <li>自分の番に、<b>手持ちのゴブラーを置く</b>か、<b>盤上の自分のゴブラーを動かす</b>か、どちらか1回。</li>
+        <li>ゴブラーは空きマスか、<b>自分より小さいゴブラーの上</b>に重ねて置ける（相手のも自分のも）。下のゴブラーは隠れて見えなくなるよ。</li>
+        <li>自分の色が縦・横・斜めに<b>3つ並んだら勝ち</b>。</li>
+        <li>注意：自分のゴブラーを動かしたときに下から<b>相手の3つ並びが現れたら、その場で相手の勝ち</b>。ただし動かしたゴブラーで、その並びのどれかをすぐ覆って崩せばセーフ。</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- ================= GAME ================= -->
+  <section id="game" class="hidden">
+    <div class="topbar">
+      <span class="chip" id="conn-chip"><span class="lamp" id="conn-lamp"></span><span id="conn-text">接続中…</span></span>
+      <span class="chip hidden" id="room-chip">部屋 <b id="room-code-label"></b><button id="copy-room">コピー</button></span>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="help-btn">遊び方</button>
+      <button class="icon-btn" id="leave-btn">退出</button>
+    </div>
+
+    <div class="status" aria-live="polite">
+      <div class="main" id="status-main">準備中…</div>
+      <div class="sub" id="status-sub"></div>
+      <div class="score">
+        <span class="s" id="score-o"><span class="dot o"></span>オレンジ <b id="score-o-n">0</b>勝</span>
+        <span class="s" id="score-b"><span class="dot b"></span>あお <b id="score-b-n">0</b>勝</span>
+      </div>
+    </div>
+
+    <div id="banners"></div>
+
+    <div class="reserve" id="reserve-top"></div>
+    <div class="board" id="board" role="grid" aria-label="盤面"></div>
+    <div class="reserve" id="reserve-bottom"></div>
+
+    <div class="controls">
+      <button class="btn hidden" id="rematch-btn">もう1回対戦</button>
+      <button class="btn sub" id="reset-btn">最初からやり直す</button>
+    </div>
+    <p class="note" id="game-note"></p>
+  </section>
+</div>
+
+<div class="modal-back hidden" id="help-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="遊び方">
+    <h2>遊び方</h2>
+    <ul>
+      <li>各プレイヤーは小・中・大のゴブラーを<b>2つずつ</b>持っているよ。</li>
+      <li>自分の番に、<b>手持ちのゴブラーを置く</b>か、<b>盤上の自分のゴブラーを動かす</b>か、どちらか1回だけ。</li>
+      <li>置けるのは空きマスか、<b>自分より小さいゴブラーの上</b>。下のゴブラーは隠れるので、どこに何が隠れているか覚えておくのが大事。</li>
+      <li>自分の色が縦・横・斜めに<b>3つ並んだら勝ち</b>。</li>
+      <li>自分のゴブラーを動かして下から<b>相手の3つ並びが現れたら相手の勝ち</b>。ただし動かしたゴブラーでその並びの1つをすぐ覆えば崩せるよ。覆えるマスは赤枠で示すね。</li>
+      <li>通信対戦では、同じ部屋コード・同じ色で入り直せば盤面はそのまま。両方の色が埋まっているときに入った人は観戦になるよ。</li>
+    </ul>
+    <button class="btn big" id="help-close">わかった</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ================= GAME LOGIC START (pure, testable) ================= */
+var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+var COLOR_NAME = { o:"オレンジ", b:"あお" };
+function otherColor(c){ return c === "o" ? "b" : "o"; }
+function emptyBoard(){ var b=[]; for(var i=0;i<9;i++) b.push([]); return b; }
+function newGameState(scores, starter, seq){
+  return {
+    v:1, seq:seq||0, board:emptyBoard(),
+    reserves:{ o:[2,2,2], b:[2,2,2] },
+    turn:starter||"o", starter:starter||"o",
+    winner:null, winLine:null, winReason:null,
+    scores:scores||{o:0,b:0}, lastMove:null, resetReq:null,
+    updatedBy:null, updatedAt:0
+  };
+}
+function cloneState(s){ return JSON.parse(JSON.stringify(s)); }
+function topPiece(board, i){ var st=board[i]; return st.length ? st[st.length-1] : null; }
+function linesFor(board, color){
+  var out=[];
+  for(var li=0; li<LINES.length; li++){
+    var L=LINES[li], ok=true;
+    for(var k=0;k<3;k++){ var t=topPiece(board,L[k]); if(!t || t.p!==color){ ok=false; break; } }
+    if(ok) out.push(L.slice());
+  }
+  return out;
+}
+/* selection: {kind:"reserve",size} | {kind:"board",from} ; returns list of legal destination indexes */
+function legalTargets(state, color, sel){
+  var size, from=-1;
+  if(sel.kind==="reserve"){
+    if(state.reserves[color][sel.size-1]<=0) return [];
+    size=sel.size;
+  }else{
+    var t=topPiece(state.board, sel.from);
+    if(!t || t.p!==color) return [];
+    size=t.s; from=sel.from;
+  }
+  var out=[];
+  for(var i=0;i<9;i++){
+    if(i===from) continue;
+    var top=topPiece(state.board,i);
+    if(!top || top.s<size) out.push(i);
+  }
+  return out;
+}
+/* If the selected board piece is lifted, which opponent lines would be revealed? */
+function revealedOpponentLines(state, color, sel){
+  if(sel.kind!=="board") return [];
+  var board=cloneState(state).board;
+  board[sel.from].pop();
+  return linesFor(board, otherColor(color));
+}
+/* Apply a move. Returns new state, or null if illegal. Does not bump seq. */
+function applyMove(state, color, sel, dest){
+  if(state.winner || state.turn!==color) return null;
+  if(legalTargets(state,color,sel).indexOf(dest)<0) return null;
+  var s=cloneState(state);
+  var size, revealed=[];
+  if(sel.kind==="reserve"){
+    size=sel.size;
+    s.reserves[color][size-1]--;
+  }else{
+    var lifted=s.board[sel.from].pop();
+    size=lifted.s;
+    revealed=linesFor(s.board, otherColor(color));
+  }
+  s.board[dest].push({p:color, s:size});
+  var opp=otherColor(color);
+  var oppLines=linesFor(s.board, opp);
+  var myLines=linesFor(s.board, color);
+  s.lastMove={color:color, kind:sel.kind, from:(sel.kind==="board"?sel.from:null), to:dest, size:size};
+  s.resetReq=null;
+  if(revealed.length && oppLines.length){
+    /* Lifted piece uncovered an opponent line and the move did not break it. */
+    s.winner=opp; s.winLine=oppLines[0]; s.winReason="reveal";
+  }else if(myLines.length){
+    s.winner=color; s.winLine=myLines[0]; s.winReason="line";
+  }else if(oppLines.length){
+    s.winner=opp; s.winLine=oppLines[0]; s.winReason="line";
+  }
+  if(s.winner){
+    s.scores[s.winner]=(s.scores[s.winner]||0)+1;
+    s.turn=s.winner;
+  }else{
+    s.turn=opp;
+  }
+  return s;
+}
+function isIntIn(x, lo, hi){ return typeof x==="number" && isFinite(x) && Math.floor(x)===x && x>=lo && x<=hi; }
+/* Strict shape check: remote state comes from a public relay, so every field
+   that reaches rendering must be a known enum or a bounded integer. */
+function validState(s){
+  if(!s || typeof s!=="object" || s.v!==1) return false;
+  if(!isIntIn(s.seq, 0, 100000000)) return false;
+  if(s.turn!=="o" && s.turn!=="b") return false;
+  if(s.starter!=="o" && s.starter!=="b") return false;
+  if(s.winner!==null && s.winner!=="o" && s.winner!=="b") return false;
+  if(s.winReason!==null && s.winReason!=="line" && s.winReason!=="reveal") return false;
+  if(s.resetReq!==null && s.resetReq!=="o" && s.resetReq!=="b") return false;
+  if(typeof s.updatedAt!=="number" || !isFinite(s.updatedAt) || s.updatedAt<0) return false;
+  if(s.updatedBy!==null && (typeof s.updatedBy!=="string" || s.updatedBy.length>64)) return false;
+  if(!s.scores || !isIntIn(s.scores.o,0,9999) || !isIntIn(s.scores.b,0,9999)) return false;
+  if(s.winLine!==null){
+    if(!Array.isArray(s.winLine) || s.winLine.length!==3) return false;
+    for(var w=0;w<3;w++) if(!isIntIn(s.winLine[w],0,8)) return false;
+  }
+  if(s.lastMove!==null){
+    var lm=s.lastMove;
+    if(!lm || typeof lm!=="object") return false;
+    if(lm.color!=="o" && lm.color!=="b") return false;
+    if(lm.kind!=="reserve" && lm.kind!=="board") return false;
+    if(lm.from!==null && !isIntIn(lm.from,0,8)) return false;
+    if(!isIntIn(lm.to,0,8) || !isIntIn(lm.size,1,3)) return false;
+  }
+  if(!s.reserves) return false;
+  var counts={o:[0,0,0], b:[0,0,0]}, colors=["o","b"];
+  for(var c=0;c<2;c++){
+    var r=s.reserves[colors[c]];
+    if(!Array.isArray(r) || r.length!==3) return false;
+    for(var k=0;k<3;k++){
+      if(!isIntIn(r[k],0,2)) return false;
+      counts[colors[c]][k]+=r[k];
+    }
+  }
+  if(!Array.isArray(s.board) || s.board.length!==9) return false;
+  for(var i=0;i<9;i++){
+    var stack=s.board[i];
+    if(!Array.isArray(stack) || stack.length>6) return false;
+    for(var j=0;j<stack.length;j++){
+      var p=stack[j];
+      if(!p || typeof p!=="object" || (p.p!=="o"&&p.p!=="b") || !isIntIn(p.s,1,3)) return false;
+      if(j>0 && p.s<=stack[j-1].s) return false; /* smaller pieces sit below larger ones */
+      counts[p.p][p.s-1]++;
+    }
+  }
+  for(var c2=0;c2<2;c2++) for(var k2=0;k2<3;k2++)
+    if(counts[colors[c2]][k2]!==2) return false; /* each size exists exactly twice per player */
+  return true;
+}
+/* ================= GAME LOGIC END ================= */
+
+/* ================= app state ================= */
+var BROKERS = [
+  { url:"wss://broker.emqx.io:8084/mqtt",    name:"EMQX" },
+  { url:"wss://broker.hivemq.com:8884/mqtt", name:"HiveMQ" },
+  { url:"wss://mqtt.eclipseprojects.io:443/mqtt", name:"Eclipse" }
+];
+var app = {
+  mode:null,            // "online" | "local"
+  state:null,
+  myColor:null,         // "o" | "b" | null(spectator/local)
+  spectator:false,
+  selection:null,
+  client:null, brokerName:null, connected:false,
+  roomCode:null, topicBase:null,
+  myId:"p-"+Math.random().toString(36).slice(2,10)+Date.now().toString(36),
+  presence:{ o:null, b:null },
+  heartbeat:null, joining:false, resetArmed:false, lastPopCell:-1
+};
+var $ = function(id){ return document.getElementById(id); };
+
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toast._h); toast._h=setTimeout(function(){ t.classList.remove("show"); },2600);
+}
+function copyText(text, doneMsg){
+  function fallback(){
+    var ta=document.createElement("textarea");
+    ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); toast(doneMsg); }
+    catch(e){ toast("コピーできなかった。長押しで選んでね"); }
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast(doneMsg); }, fallback);
+  }else fallback();
+}
+
+/* ================= gobbler artwork (inline SVG) ================= */
+function gobblerSVG(color, size, px){
+  var body = color==="o" ? "#f08a3c" : "#2aa3c7";
+  var dark = color==="o" ? "#c2531a" : "#146c8a";
+  var belly= color==="o" ? "#ffd9ae" : "#bfe9f5";
+  var scale = [0, .58, .8, 1][size];
+  var w = Math.round(px*scale), h = Math.round(px*scale);
+  var mouth = size===3
+    ? '<path d="M32 62 Q50 76 68 62 Q62 78 50 78 Q38 78 32 62Z" fill="#5d2b12"/><path d="M38 66 l4 6 4-6zM54 66 l4 6 4-6z" fill="#fff"/>'
+    : size===2
+    ? '<path d="M36 64 Q50 74 64 64" stroke="#5d2b12" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M44 68 l3 5 3-5z" fill="#fff"/>'
+    : '<ellipse cx="50" cy="66" rx="6" ry="7" fill="#5d2b12"/>';
+  return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 100 100" aria-hidden="true">'
+    + '<path d="M22 30 L14 8 L34 20Z" fill="'+dark+'"/><path d="M78 30 L86 8 L66 20Z" fill="'+dark+'"/>'
+    + '<path d="M18 92 Q12 40 50 18 Q88 40 82 92 Q50 100 18 92Z" fill="'+body+'"/>'
+    + '<ellipse cx="50" cy="80" rx="20" ry="14" fill="'+belly+'" opacity=".85"/>'
+    + '<circle cx="37" cy="46" r="9" fill="#fff"/><circle cx="63" cy="46" r="9" fill="#fff"/>'
+    + '<circle cx="38" cy="48" r="4.5" fill="#2b1a10"/><circle cx="62" cy="48" r="4.5" fill="#2b1a10"/>'
+    + '<circle cx="39.5" cy="46.5" r="1.6" fill="#fff"/><circle cx="63.5" cy="46.5" r="1.6" fill="#fff"/>'
+    + '<circle cx="26" cy="60" r="5" fill="#f4a261" opacity=".8"/><circle cx="74" cy="60" r="5" fill="#f4a261" opacity=".8"/>'
+    + mouth + '</svg>';
+}
+var SIZE_NAME = {1:"小さい",2:"中くらいの",3:"大きい"};
+
+/* ================= room code ================= */
+var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
+function generateCode(){
+  var out="", buf=new Uint8Array(12);
+  (window.crypto||{}).getRandomValues ? crypto.getRandomValues(buf) : buf.forEach(function(_,i){buf[i]=Math.random()*256;});
+  for(var i=0;i<12;i++) out+=CODE_ALPHABET[buf[i]%CODE_ALPHABET.length];
+  return out;
+}
+function formatCode(code){ return code.slice(0,4)+"-"+code.slice(4,8)+"-"+code.slice(8,12); }
+function normalizeCode(raw){ return (raw||"").toUpperCase().replace(/[^A-Z0-9]/g,""); }
+function topicForCode(code){
+  /* Hash the code so the broker topic does not contain the code itself. */
+  if(window.crypto && crypto.subtle && window.TextEncoder){
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode("goblet-gobblers:"+code)).then(function(buf){
+      var hex=""; new Uint8Array(buf).forEach(function(b){ hex+=("0"+b.toString(16)).slice(-2); });
+      return "goblet-gobblers/v1/"+hex.slice(0,40);
+    });
+  }
+  var h1=0x811c9dc5, h2=0x01000193;
+  for(var i=0;i<code.length;i++){ h1=Math.imul(h1^code.charCodeAt(i),0x01000193); h2=Math.imul(h2+code.charCodeAt(i),0x85ebca6b); }
+  return Promise.resolve("goblet-gobblers/v1/f"+(h1>>>0).toString(16)+(h2>>>0).toString(16));
+}
+
+/* ================= lobby wiring ================= */
+var lobbyTab="create", createColor="o", joinColor="auto", pendingCode=generateCode();
+function showTab(tab){
+  lobbyTab=tab;
+  ["create","join","local"].forEach(function(t){
+    $("tab-"+t).setAttribute("aria-selected", t===tab ? "true":"false");
+    $("panel-"+t).classList.toggle("hidden", t!==tab);
+  });
+  $("lobby-error").classList.add("hidden");
+}
+["create","join","local"].forEach(function(t){
+  $("tab-"+t).addEventListener("click", function(){ showTab(t); });
+});
+function segWire(id, cb){
+  var el=$(id);
+  el.querySelectorAll("button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      el.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
+      btn.setAttribute("aria-pressed","true");
+      cb(btn.getAttribute("data-color"));
+    });
+  });
+}
+segWire("create-color", function(c){ createColor=c; });
+segWire("join-color", function(c){ joinColor=c; });
+function refreshPendingCode(){ $("new-code").textContent=formatCode(pendingCode); }
+refreshPendingCode();
+$("regen-code").addEventListener("click", function(){ pendingCode=generateCode(); refreshPendingCode(); });
+$("copy-code").addEventListener("click", function(){
+  copyText(formatCode(pendingCode), "部屋コードをコピーしたよ");
+});
+$("do-create").addEventListener("click", function(){ joinRoom(pendingCode, createColor); });
+$("do-join").addEventListener("click", function(){
+  var code=normalizeCode($("join-code").value);
+  if(code.length!==12){ lobbyError("部屋コードは12文字だよ。入力を確認してね。"); return; }
+  joinRoom(code, joinColor);
+});
+$("join-code").addEventListener("input", function(e){
+  var v=normalizeCode(e.target.value).slice(0,12);
+  e.target.value = v.length>8 ? formatCode(v) : v.length>4 ? v.slice(0,4)+"-"+v.slice(4) : v;
+});
+$("do-local").addEventListener("click", startLocal);
+function lobbyError(msg){
+  var el=$("lobby-error"); el.textContent=msg; el.classList.remove("hidden");
+}
+function setBusy(busy, label){
+  ["do-create","do-join","do-local"].forEach(function(id){ $(id).disabled=busy; });
+  if(label) toast(label);
+}
+
+/* ================= online sync (MQTT over WebSocket) ================= */
+function presenceFresh(color){
+  var p=app.presence[color];
+  return !!(p && p.online && (Date.now()-p.ts) < 12000);
+}
+function publishPresence(){
+  if(!app.client || !app.connected || !app.myColor) return;
+  app.client.publish(app.topicBase+"/presence/"+app.myColor,
+    JSON.stringify({id:app.myId, ts:Date.now(), online:true}), {qos:0, retain:true});
+  app.presence[app.myColor]={id:app.myId, ts:Date.now(), online:true};
+}
+function publishPresenceOffline(color){
+  if(!app.client || !color) return;
+  try{
+    app.client.publish(app.topicBase+"/presence/"+color,
+      JSON.stringify({id:app.myId, ts:Date.now(), online:false}), {qos:0, retain:true});
+  }catch(e){}
+}
+function publishState(){
+  app.state.seq=(app.state.seq||0)+1;
+  app.state.updatedBy=app.myId;
+  app.state.updatedAt=Date.now();
+  if(app.client && app.connected){
+    app.client.publish(app.topicBase+"/state", JSON.stringify(app.state), {qos:1, retain:true});
+  }
+  render();
+}
+function joinRoom(code, preferred){
+  if(app.joining) return;
+  if(typeof mqtt==="undefined"){
+    lobbyError("通信用の部品を読み込めなかった。ネット接続を確認して再読み込みしてね。「同じ端末で」モードはそのまま遊べるよ。");
+    return;
+  }
+  app.joining=true; setBusy(true, "部屋に接続中…");
+  $("lobby-error").classList.add("hidden");
+  topicForCode(code).then(function(topicBase){
+    app.roomCode=code; app.topicBase=topicBase;
+    tryBroker(0, preferred);
+  });
+}
+function tryBroker(index, preferred){
+  if(index>=BROKERS.length){
+    app.joining=false; setBusy(false);
+    lobbyError("中継サーバーに接続できなかった。ネット環境を変えるか、少し待ってからもう一度試してね。「同じ端末で」モードはオフラインでも遊べるよ。");
+    return;
+  }
+  var broker=BROKERS[index];
+  var settled=false, gotState=null, gotPresence={o:null,b:null};
+  var client=mqtt.connect(broker.url, {
+    clientId:"gg-"+app.myId+"-"+Math.random().toString(36).slice(2,6),
+    connectTimeout:7000, reconnectPeriod:3000, clean:true, keepalive:30
+  });
+  app.client=client; app.brokerName=broker.name;
+  var failTimer=setTimeout(function(){
+    if(settled) return; settled=true;
+    try{ client.end(true); }catch(e){}
+    tryBroker(index+1, preferred);
+  }, 9000);
+
+  client.on("connect", function(){
+    app.connected=true;
+    client.subscribe([app.topicBase+"/state", app.topicBase+"/presence/o", app.topicBase+"/presence/b"], {qos:1}, function(err){
+      if(err){ return; }
+      if(!settled){
+        /* Give retained messages a moment to arrive, then decide our slot. */
+        setTimeout(function(){
+          if(settled) return; settled=true; clearTimeout(failTimer);
+          enterRoom(client, preferred, gotState, gotPresence);
+        }, 1100);
+      }else{
+        /* Reconnected: retained state will re-sync us; refresh presence. */
+        publishPresence(); render();
+      }
+    });
+  });
+  client.on("message", function(topic, payload){
+    var data; try{ data=JSON.parse(payload.toString()); }catch(e){ return; }
+    if(topic===app.topicBase+"/state"){
+      if(!validState(data)) return;
+      if(!settled){ gotState=data; return; }
+      adoptRemoteState(data);
+    }else if(topic.indexOf("/presence/")>=0){
+      var color=topic.slice(-1);
+      if(color!=="o" && color!=="b") return;
+      if(!settled){ gotPresence[color]=data; }
+      if(!app.presence[color] || (data.ts||0) >= (app.presence[color].ts||0)){
+        app.presence[color]=data;
+      }
+      if(settled) render();
+    }
+  });
+  client.on("close", function(){
+    app.connected=false;
+    if(settled) render();
+  });
+  client.on("error", function(){
+    if(!settled){
+      settled=true; clearTimeout(failTimer);
+      try{ client.end(true); }catch(e){}
+      tryBroker(index+1, preferred);
+    }
+  });
+}
+function enterRoom(client, preferred, existingState, presence){
+  app.joining=false; setBusy(false);
+  app.mode="online";
+  app.presence={ o:presence.o||null, b:presence.b||null };
+  app.state = existingState || newGameState({o:0,b:0}, "o", 0);
+  app.selection=null; app.resetArmed=false;
+
+  var fresh={ o:presenceFresh("o"), b:presenceFresh("b") };
+  var claim=null;
+  if(preferred==="o" || preferred==="b"){
+    if(!fresh[preferred]) claim=preferred;
+  }else{
+    if(!existingState) claim="o";
+    else if(fresh.o && !fresh.b) claim="b";
+    else if(fresh.b && !fresh.o) claim="o";
+    else if(!fresh.o && !fresh.b) claim="o";
+  }
+  app.myColor=claim;
+  app.spectator=!claim;
+
+  $("lobby").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  $("room-chip").classList.remove("hidden");
+  $("room-code-label").textContent=formatCode(app.roomCode);
+  $("game-note").textContent="中継サーバー: "+app.brokerName+"（公開MQTT）。同じコード・同じ色で入り直すと盤面が復元されるよ。";
+
+  if(!existingState){
+    /* We are first here: seed the retained state so the partner can join. */
+    publishState();
+  }
+  if(app.myColor) publishPresence();
+  clearInterval(app.heartbeat);
+  app.heartbeat=setInterval(function(){ publishPresence(); if(app.mode==="online") render(); }, 5000);
+  render();
+  if(app.spectator) toast("この部屋は対戦中。観戦モードだよ");
+  else if(!presenceFresh(otherColor(app.myColor))) toast("相手を待っているよ。部屋コードを送ってね");
+}
+function adoptRemoteState(data){
+  if(!app.state){ app.state=data; render(); return; }
+  var newer = data.seq > app.state.seq ||
+    (data.seq===app.state.seq && data.updatedBy!==app.myId && (data.updatedAt||0) > (app.state.updatedAt||0));
+  if(!newer) return;
+  var prevLast = app.state.lastMove;
+  app.state=data;
+  app.selection=null; app.resetArmed=false;
+  if(data.lastMove && JSON.stringify(data.lastMove)!==JSON.stringify(prevLast)){
+    app.lastPopCell=data.lastMove.to;
+  }
+  render();
+}
+function claimColor(color){
+  if(app.myColor && app.myColor!==color) publishPresenceOffline(app.myColor);
+  app.myColor=color; app.spectator=false; app.selection=null;
+  publishPresence(); render();
+  toast(COLOR_NAME[color]+"で参加したよ");
+}
+function leaveRoom(){
+  if(app.mode==="online"){
+    publishPresenceOffline(app.myColor);
+    clearInterval(app.heartbeat);
+    if(app.client){ try{ app.client.end(true); }catch(e){} }
+  }
+  app.mode=null; app.state=null; app.myColor=null; app.spectator=false;
+  app.client=null; app.connected=false; app.selection=null;
+  app.presence={o:null,b:null};
+  $("game").classList.add("hidden");
+  $("lobby").classList.remove("hidden");
+  if(app.roomCode) $("join-code").value=formatCode(app.roomCode);
+  window.scrollTo(0,0);
+}
+$("leave-btn").addEventListener("click", leaveRoom);
+$("copy-room").addEventListener("click", function(){
+  if(app.roomCode) copyText(formatCode(app.roomCode), "部屋コードをコピーしたよ");
+});
+
+/* ================= local mode ================= */
+function startLocal(){
+  app.mode="local"; app.myColor=null; app.spectator=false;
+  app.state=newGameState({o:0,b:0},"o",0);
+  app.selection=null; app.resetArmed=false;
+  $("lobby").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  $("room-chip").classList.add("hidden");
+  $("game-note").textContent="同じ端末で交代にタップしてね。";
+  render();
+}
+
+/* ================= gameplay interaction ================= */
+function activeColor(){
+  /* Whose pieces the person holding this device may move right now. */
+  if(app.mode==="local") return app.state.turn;
+  if(app.spectator || !app.myColor) return null;
+  return app.myColor;
+}
+function canMove(){
+  if(!app.state || app.state.winner) return false;
+  if(app.mode==="online" && (!app.connected || app.spectator)) return false;
+  return activeColor()===app.state.turn;
+}
+function onReserveTap(color, size){
+  if(!canMove() || color!==app.state.turn) return;
+  if(app.state.reserves[color][size-1]<=0) return;
+  var sel={kind:"reserve", size:size};
+  app.selection = (app.selection && app.selection.kind==="reserve" && app.selection.size===size) ? null : sel;
+  render();
+}
+function onCellTap(i){
+  if(!app.state) return;
+  var turn=app.state.turn;
+  if(app.selection && canMove()){
+    var targets=legalTargets(app.state, turn, app.selection);
+    if(targets.indexOf(i)>=0){ doMove(i); return; }
+  }
+  /* Select own top piece on the board. */
+  if(canMove()){
+    var top=topPiece(app.state.board,i);
+    if(top && top.p===turn){
+      app.selection = (app.selection && app.selection.kind==="board" && app.selection.from===i)
+        ? null : {kind:"board", from:i};
+      render(); return;
+    }
+  }
+  if(app.selection){ app.selection=null; render(); }
+}
+function doMove(dest){
+  var color=app.state.turn;
+  var next=applyMove(app.state, color, app.selection, dest);
+  if(!next){ toast("そこには置けないよ"); return; }
+  app.state=next; app.selection=null; app.resetArmed=false;
+  app.lastPopCell=dest;
+  if(app.mode==="online") publishState(); else render();
+  if(next.winner){
+    toast(COLOR_NAME[next.winner]+"の勝ち！");
+  }
+}
+
+/* rematch / reset */
+$("rematch-btn").addEventListener("click", function(){
+  if(!app.state) return;
+  if(app.mode==="online" && app.spectator) return;
+  var starter=otherColor(app.state.starter);
+  app.state=newGameState(app.state.scores, starter, app.state.seq);
+  app.selection=null; app.resetArmed=false;
+  if(app.mode==="online") publishState(); else render();
+  toast("新しい対戦。先手は"+COLOR_NAME[starter]);
+});
+$("reset-btn").addEventListener("click", function(){
+  if(!app.state || app.state.winner) return;
+  if(app.mode==="local"){
+    if(!app.resetArmed){ app.resetArmed=true; render(); toast("もう一度押すと最初からになるよ"); return; }
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq);
+    app.selection=null; app.resetArmed=false; render(); return;
+  }
+  if(app.spectator) return;
+  var opp=otherColor(app.myColor);
+  if(app.state.resetReq===app.myColor){
+    app.state=cloneState(app.state); app.state.resetReq=null; publishState();
+    toast("やり直しの提案を取り消したよ"); return;
+  }
+  if(!presenceFresh(opp)){
+    if(!app.resetArmed){ app.resetArmed=true; render(); toast("相手がいないので、もう一度押すと最初からになるよ"); return; }
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq);
+    app.selection=null; app.resetArmed=false; publishState(); return;
+  }
+  app.state=cloneState(app.state); app.state.resetReq=app.myColor; publishState();
+  toast("相手にやり直しを提案したよ");
+});
+function answerReset(accept){
+  if(accept){
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq);
+    app.selection=null;
+  }else{
+    app.state=cloneState(app.state); app.state.resetReq=null;
+  }
+  publishState();
+}
+
+/* help modal */
+$("help-btn").addEventListener("click", function(){ $("help-modal").classList.remove("hidden"); });
+$("help-close").addEventListener("click", function(){ $("help-modal").classList.add("hidden"); });
+$("help-modal").addEventListener("click", function(e){ if(e.target===this) this.classList.add("hidden"); });
+
+/* ================= rendering ================= */
+function reserveHTML(color){
+  var s=app.state;
+  var label=COLOR_NAME[color];
+  var sub="";
+  if(app.mode==="online"){
+    if(app.myColor===color) sub="あなた";
+    else if(app.spectator) sub=presenceFresh(color)?"対戦中":"不在";
+    else sub=presenceFresh(color)?"相手・接続中":"相手・待機中";
+  }else{
+    sub = s.turn===color && !s.winner ? "番だよ" : "";
+  }
+  var html='<div class="who"><span class="dot '+color+'"></span><span>'+label+'<span class="presence">'+sub+'</span></span></div><div class="pieces">';
+  [1,2,3].forEach(function(size){
+    var n=s.reserves[color][size-1];
+    var selected = app.selection && app.selection.kind==="reserve" && app.selection.size===size && color===s.turn;
+    var enabled = canMove() && color===s.turn && n>0;
+    html+='<button class="piece-btn'+(selected?" selected":"")+(n===0?" empty":"")+'" data-reserve="'+color+':'+size+'" '
+      +(enabled?"":"disabled")+' aria-label="'+label+'の'+SIZE_NAME[size]+'ゴブラー、残り'+n+'">'
+      + gobblerSVG(color,size,66)
+      + '<span class="count">×'+n+'</span></button>';
+  });
+  return html+"</div>";
+}
+function render(){
+  if(!app.state) return;
+  var s=app.state;
+
+  /* connection chip */
+  var lamp=$("conn-lamp"), ctext=$("conn-text");
+  if(app.mode==="local"){
+    lamp.className="lamp on"; ctext.textContent="同じ端末で対戦中";
+  }else if(app.connected){
+    lamp.className="lamp on"; ctext.textContent="接続中（"+app.brokerName+"）";
+  }else{
+    lamp.className="lamp off"; ctext.textContent="再接続中…";
+  }
+
+  /* scores + turn highlight */
+  $("score-o-n").textContent=s.scores.o||0;
+  $("score-b-n").textContent=s.scores.b||0;
+  $("score-o").classList.toggle("turn", !s.winner && s.turn==="o");
+  $("score-b").classList.toggle("turn", !s.winner && s.turn==="b");
+
+  /* status */
+  var main=$("status-main"), sub=$("status-sub");
+  if(s.winner){
+    var mine = app.mode==="online" && app.myColor===s.winner;
+    var theirs = app.mode==="online" && app.myColor && app.myColor!==s.winner;
+    main.textContent = mine ? "あなたの勝ち！" : theirs ? "相手の勝ち" : COLOR_NAME[s.winner]+"の勝ち！";
+    sub.textContent = s.winReason==="reveal"
+      ? "動かした下から相手の3つ並びが現れたよ"
+      : COLOR_NAME[s.winner]+"が3つ並べたよ";
+  }else if(app.mode==="local"){
+    main.textContent=COLOR_NAME[s.turn]+"の番";
+    sub.textContent=app.selection ? "置く場所をタップ" : "手持ちか盤上のゴブラーを選んでね";
+  }else if(app.spectator){
+    main.textContent="観戦中";
+    sub.textContent=COLOR_NAME[s.turn]+"の番だよ";
+  }else if(!app.connected){
+    main.textContent="再接続中…";
+    sub.textContent="つながったらそのまま続けられるよ";
+  }else if(s.turn===app.myColor){
+    main.textContent="あなたの番";
+    sub.textContent=app.selection ? "置く場所をタップ（もう一度選ぶと取消）" : "手持ちか盤上のゴブラーを選んでね";
+  }else{
+    main.textContent="相手の番";
+    sub.textContent=presenceFresh(otherColor(app.myColor))
+      ? "相手が考え中…"
+      : "相手がまだ来ていないよ。部屋コードを送ってね";
+  }
+
+  /* banners */
+  var banners="";
+  if(app.mode==="online" && app.spectator){
+    var free=["o","b"].filter(function(c){ return !presenceFresh(c); });
+    banners+='<div class="banner"><span class="grow">両方の色が埋まっているので観戦中だよ。'
+      +(free.length? "空いている色で参加もできるよ。" : "空きが出たら参加できるよ。")+'</span>'
+      + free.map(function(c){
+          return '<button data-claim="'+c+'">'+COLOR_NAME[c]+'で参加</button>';
+        }).join("")
+      + '</div>';
+  }
+  if(app.mode==="online" && app.myColor && !s.winner){
+    var opp=otherColor(app.myColor);
+    if(!presenceFresh(opp) && s.seq>0){
+      banners+='<div class="banner"><span class="grow">相手（'+COLOR_NAME[opp]+'）はまだ接続していないよ。'
+        +'コード <b>'+formatCode(app.roomCode)+'</b> を送って、同じページで入力してもらってね。</span>'
+        +'<button data-copycode="1">コードをコピー</button></div>';
+    }
+    if(s.resetReq && s.resetReq!==app.myColor){
+      banners+='<div class="banner"><span class="grow">相手が最初からやり直したいって。いい？</span>'
+        +'<button data-reset="accept">いいよ</button><button class="ghost" data-reset="decline">まだ続ける</button></div>';
+    }
+    if(s.resetReq===app.myColor){
+      banners+='<div class="banner"><span class="grow">やり直しを提案中。相手の返事を待っているよ。</span></div>';
+    }
+  }
+  $("banners").innerHTML=banners;
+  $("banners").querySelectorAll("[data-claim]").forEach(function(btn){
+    btn.addEventListener("click", function(){ claimColor(btn.getAttribute("data-claim")); });
+  });
+  $("banners").querySelectorAll("[data-reset]").forEach(function(btn){
+    btn.addEventListener("click", function(){ answerReset(btn.getAttribute("data-reset")==="accept"); });
+  });
+  $("banners").querySelectorAll("[data-copycode]").forEach(function(btn){
+    btn.addEventListener("click", function(){ copyText(formatCode(app.roomCode), "部屋コードをコピーしたよ"); });
+  });
+
+  /* reserves: opponent on top, me (or orange) at bottom */
+  var bottomColor = app.myColor || "o";
+  var topColor = otherColor(bottomColor);
+  $("reserve-top").innerHTML=reserveHTML(topColor);
+  $("reserve-bottom").innerHTML=reserveHTML(bottomColor);
+  document.querySelectorAll("[data-reserve]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var parts=btn.getAttribute("data-reserve").split(":");
+      onReserveTap(parts[0], parseInt(parts[1],10));
+    });
+  });
+
+  /* board */
+  var targets = (app.selection && canMove()) ? legalTargets(s, s.turn, app.selection) : [];
+  var revealed = (app.selection && canMove()) ? revealedOpponentLines(s, s.turn, app.selection) : [];
+  var dangerCells={};
+  revealed.forEach(function(L){ L.forEach(function(i){ dangerCells[i]=true; }); });
+  var boardEl=$("board");
+  boardEl.innerHTML="";
+  for(var i=0;i<9;i++){
+    (function(i){
+      var stack=s.board[i], top=topPiece(s.board,i);
+      var cell=document.createElement("button");
+      cell.className="cell";
+      cell.setAttribute("role","gridcell");
+      if(targets.indexOf(i)>=0) cell.classList.add("legal");
+      if(dangerCells[i] && targets.indexOf(i)>=0) cell.classList.add("danger");
+      if(app.selection && app.selection.kind==="board" && app.selection.from===i) cell.classList.add("selected");
+      if(s.lastMove && s.lastMove.to===i && !s.winner) cell.classList.add("last");
+      if(s.winLine && s.winLine.indexOf(i)>=0) cell.classList.add("win");
+      if(app.lastPopCell===i) cell.classList.add("pop");
+      var label = top
+        ? COLOR_NAME[top.p]+"の"+SIZE_NAME[top.s]+"ゴブラー"+(stack.length>1?"（下に"+(stack.length-1)+"つ隠れている）":"")
+        : "空きマス";
+      cell.setAttribute("aria-label", (Math.floor(i/3)+1)+"行目"+(i%3+1)+"列目、"+label);
+      if(top) cell.innerHTML=gobblerSVG(top.p, top.s, 118);
+      if(stack.length>1){
+        var dots='<span class="stack">';
+        for(var d=0; d<Math.min(stack.length-1,4); d++) dots+="<i></i>";
+        cell.innerHTML+=dots+"</span>";
+      }
+      cell.addEventListener("click", function(){ onCellTap(i); });
+      boardEl.appendChild(cell);
+    })(i);
+  }
+  app.lastPopCell=-1;
+
+  /* controls */
+  $("rematch-btn").classList.toggle("hidden", !s.winner || (app.mode==="online" && app.spectator));
+  var resetBtn=$("reset-btn");
+  resetBtn.classList.toggle("hidden", !!s.winner || (app.mode==="online" && app.spectator));
+  resetBtn.textContent = app.resetArmed ? "本当に最初からにする"
+    : (app.mode==="online" && s.resetReq===app.myColor) ? "提案を取り消す"
+    : "最初からやり直す";
+}
+</script>
+</body>
+</html>
