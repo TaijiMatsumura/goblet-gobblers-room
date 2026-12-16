@@ -239,6 +239,16 @@
       <div class="custom-row">または自分で決める
         <input class="seconds" id="create-limit-custom" type="number" inputmode="numeric" min="5" max="600" placeholder="秒" aria-label="制限時間（秒）">秒
       </div>
+      <div class="field-label">何勝したら勝ち？（先取）</div>
+      <div class="seg" id="create-wins">
+        <button data-limit="0" aria-pressed="true">なし</button>
+        <button data-limit="2" aria-pressed="false">2勝先取</button>
+        <button data-limit="3" aria-pressed="false">3勝先取</button>
+        <button data-limit="5" aria-pressed="false">5勝先取</button>
+      </div>
+      <div class="custom-row">または自分で決める
+        <input class="seconds" id="create-wins-custom" type="number" inputmode="numeric" min="1" max="99" placeholder="勝" aria-label="先取する勝数">勝先取
+      </div>
       <button class="btn big" id="do-create">この部屋で待つ</button>
       <p class="note">盤面は公開の中継サーバー（MQTT）を通して同期されるよ。コードを知っている人は誰でも入れるから、知らない人にコードを渡さないでね。個人情報は送られないよ。</p>
     </div>
@@ -254,7 +264,7 @@
         <button data-color="b" aria-pressed="false"><span class="dot b"></span>あお</button>
       </div>
       <button class="btn big" id="do-join">部屋に入る</button>
-      <p class="note">制限時間は部屋を作った人の設定になるよ。時間切れになると、置かずに相手の番へ交代するよ。</p>
+      <p class="note">制限時間と先取数は、部屋を作った人の設定になるよ。時間切れになると、置かずに相手の番へ交代するよ。</p>
       <p class="note">まだ誰もいないコードなら、そのまま新しい部屋として始まるよ。両方の色が埋まっている部屋では観戦になるよ。</p>
     </div>
 
@@ -271,6 +281,16 @@
       <div class="custom-row">または自分で決める
         <input class="seconds" id="local-limit-custom" type="number" inputmode="numeric" min="5" max="600" placeholder="秒" aria-label="制限時間（秒）">秒
       </div>
+      <div class="field-label">何勝したら勝ち？（先取）</div>
+      <div class="seg" id="local-wins">
+        <button data-limit="0" aria-pressed="true">なし</button>
+        <button data-limit="2" aria-pressed="false">2勝先取</button>
+        <button data-limit="3" aria-pressed="false">3勝先取</button>
+        <button data-limit="5" aria-pressed="false">5勝先取</button>
+      </div>
+      <div class="custom-row">または自分で決める
+        <input class="seconds" id="local-wins-custom" type="number" inputmode="numeric" min="1" max="99" placeholder="勝" aria-label="先取する勝数">勝先取
+      </div>
       <button class="btn big" id="do-local">対戦をはじめる</button>
     </div>
 
@@ -285,6 +305,7 @@
         <li>自分の色が縦・横・斜めに<b>3つ並んだら勝ち</b>。</li>
         <li>注意：自分のゴブラーを動かしたときに下から<b>相手の3つ並びが現れたら、その場で相手の勝ち</b>。ただし動かしたゴブラーで、その並びのどれかをすぐ覆って崩せばセーフ。</li>
         <li>制限時間を設定した対戦では、時間切れになると置かずに相手の番へ交代するよ。</li>
+        <li>先取数を設定すると、その勝数に先に届いた方が全体の勝ちになるよ。</li>
       </ul>
     </details>
   </section>
@@ -309,6 +330,7 @@
       <div class="score">
         <span class="s" id="score-o"><span class="dot o"></span>オレンジ <b id="score-o-n">0</b>勝</span>
         <span class="s" id="score-b"><span class="dot b"></span>あお <b id="score-b-n">0</b>勝</span>
+        <span class="s hidden" id="win-target"></span>
       </div>
     </div>
 
@@ -337,6 +359,7 @@
       <li>自分のゴブラーを動かして下から<b>相手の3つ並びが現れたら相手の勝ち</b>。ただし動かしたゴブラーでその並びの1つをすぐ覆えば崩せるよ。覆えるマスは赤枠で示すね。</li>
       <li>通信対戦では、同じ部屋コード・同じ色で入り直せば盤面はそのまま。両方の色が埋まっているときに入った人は観戦になるよ。</li>
       <li>制限時間を設定した対戦では、時間切れになると置かずに相手の番へ交代するよ。残り時間は盤面の上に表示されるよ。</li>
+      <li>先取数を設定すると、その勝数に先に届いた方が全体の勝ちになるよ。</li>
     </ul>
     <button class="btn big" id="help-close">わかった</button>
   </div>
@@ -351,7 +374,7 @@ var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 var COLOR_NAME = { o:"オレンジ", b:"あお" };
 function otherColor(c){ return c === "o" ? "b" : "o"; }
 function emptyBoard(){ var b=[]; for(var i=0;i<9;i++) b.push([]); return b; }
-function newGameState(scores, starter, seq, turnLimit){
+function newGameState(scores, starter, seq, turnLimit, winTarget){
   return {
     v:1, seq:seq||0, board:emptyBoard(),
     reserves:{ o:[2,2,2], b:[2,2,2] },
@@ -359,6 +382,7 @@ function newGameState(scores, starter, seq, turnLimit){
     winner:null, winLine:null, winReason:null,
     scores:scores||{o:0,b:0}, lastMove:null, resetReq:null,
     turnLimit:turnLimit||0, turnDeadline:null, lastTimeout:null,
+    winTarget:winTarget||0, matchWinner:null,
     updatedBy:null, updatedAt:0
   };
 }
@@ -441,6 +465,7 @@ function applyMove(state, color, sel, dest){
   }
   if(s.winner){
     s.scores[s.winner]=(s.scores[s.winner]||0)+1;
+    if(s.winTarget && s.scores[s.winner]>=s.winTarget) s.matchWinner=s.winner;
     s.turn=s.winner;
   }else{
     s.turn=opp;
@@ -464,6 +489,8 @@ function validState(s){
   if(s.turnDeadline!==undefined && s.turnDeadline!==null &&
      (typeof s.turnDeadline!=="number" || !isFinite(s.turnDeadline) || s.turnDeadline<0)) return false;
   if(s.lastTimeout!==undefined && s.lastTimeout!==null && s.lastTimeout!=="o" && s.lastTimeout!=="b") return false;
+  if(s.winTarget!==undefined && !isIntIn(s.winTarget,0,99)) return false;
+  if(s.matchWinner!==undefined && s.matchWinner!==null && s.matchWinner!=="o" && s.matchWinner!=="b") return false;
   if(s.updatedBy!==null && (typeof s.updatedBy!=="string" || s.updatedBy.length>64)) return false;
   if(!s.scores || !isIntIn(s.scores.o,0,9999) || !isIntIn(s.scores.b,0,9999)) return false;
   if(s.winLine!==null){
@@ -592,7 +619,7 @@ function topicForCode(code){
 
 /* ================= lobby wiring ================= */
 var lobbyTab="create", createColor="o", joinColor="auto", pendingCode=generateCode();
-var createLimit=0, localLimit=0;
+var createLimit=0, localLimit=0, createWins=0, localWins=0;
 function limitWire(segId, inputId, set){
   var el=$(segId), input=$(inputId);
   el.querySelectorAll("button").forEach(function(btn){
@@ -607,7 +634,9 @@ function limitWire(segId, inputId, set){
     var v=parseInt(input.value,10);
     if(isFinite(v) && v>0){
       el.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
-      set(Math.max(5, Math.min(600, v)));
+      var lo=parseInt(input.getAttribute("min"),10)||1;
+      var hi=parseInt(input.getAttribute("max"),10)||600;
+      set(Math.max(lo, Math.min(hi, v)));
     }
   });
 }
@@ -636,13 +665,15 @@ segWire("create-color", function(c){ createColor=c; });
 segWire("join-color", function(c){ joinColor=c; });
 limitWire("create-limit", "create-limit-custom", function(v){ createLimit=v; });
 limitWire("local-limit", "local-limit-custom", function(v){ localLimit=v; });
+limitWire("create-wins", "create-wins-custom", function(v){ createWins=v; });
+limitWire("local-wins", "local-wins-custom", function(v){ localWins=v; });
 function refreshPendingCode(){ $("new-code").textContent=formatCode(pendingCode); }
 refreshPendingCode();
 $("regen-code").addEventListener("click", function(){ pendingCode=generateCode(); refreshPendingCode(); });
 $("copy-code").addEventListener("click", function(){
   copyText(formatCode(pendingCode), "部屋コードをコピーしたよ");
 });
-$("do-create").addEventListener("click", function(){ joinRoom(pendingCode, createColor, createLimit); });
+$("do-create").addEventListener("click", function(){ joinRoom(pendingCode, createColor, createLimit, createWins); });
 $("do-join").addEventListener("click", function(){
   var code=normalizeCode($("join-code").value);
   if(code.length!==12){ lobbyError("部屋コードは12文字だよ。入力を確認してね。"); return; }
@@ -688,8 +719,8 @@ function publishState(){
   }
   render();
 }
-function joinRoom(code, preferred, turnLimit){
-  app.pendingLimit=turnLimit||0;
+function joinRoom(code, preferred, turnLimit, winTarget){
+  app.pendingLimit=turnLimit||0; app.pendingWins=winTarget||0;
   if(app.joining) return;
   if(typeof mqtt==="undefined"){
     lobbyError("通信用の部品を読み込めなかった。ネット接続を確認して再読み込みしてね。「同じ端末で」モードはそのまま遊べるよ。");
@@ -769,7 +800,7 @@ function enterRoom(client, preferred, existingState, presence){
   app.joining=false; setBusy(false);
   app.mode="online";
   app.presence={ o:presence.o||null, b:presence.b||null };
-  app.state = existingState || newGameState({o:0,b:0}, "o", 0, app.pendingLimit||0);
+  app.state = existingState || newGameState({o:0,b:0}, "o", 0, app.pendingLimit||0, app.pendingWins||0);
   app.selection=null; app.resetArmed=false;
 
   var fresh={ o:presenceFresh("o"), b:presenceFresh("b") };
@@ -847,7 +878,7 @@ $("copy-room").addEventListener("click", function(){
 /* ================= local mode ================= */
 function startLocal(){
   app.mode="local"; app.myColor=null; app.spectator=false;
-  app.state=newGameState({o:0,b:0},"o",0,localLimit);
+  app.state=newGameState({o:0,b:0},"o",0,localLimit,localWins);
   app.selection=null; app.resetArmed=false;
   $("lobby").classList.add("hidden");
   $("game").classList.remove("hidden");
@@ -900,7 +931,9 @@ function doMove(dest){
   app.state=next; app.selection=null; app.resetArmed=false;
   app.lastPopCell=dest;
   if(app.mode==="online") publishState(); else render();
-  if(next.winner){
+  if(next.matchWinner){
+    toast(COLOR_NAME[next.matchWinner]+"が"+next.winTarget+"勝先取で全体の勝ち！🏆");
+  }else if(next.winner){
     toast(COLOR_NAME[next.winner]+"の勝ち！");
   }
 }
@@ -966,7 +999,7 @@ $("rematch-btn").addEventListener("click", function(){
   if(!app.state) return;
   if(app.mode==="online" && app.spectator) return;
   var starter=otherColor(app.state.starter);
-  app.state=newGameState(app.state.scores, starter, app.state.seq, app.state.turnLimit||0);
+  app.state=newGameState(app.state.matchWinner?{o:0,b:0}:app.state.scores, starter, app.state.seq, app.state.turnLimit||0, app.state.winTarget||0);
   app.selection=null; app.resetArmed=false;
   if(app.mode==="online") publishState(); else render();
   toast("新しい対戦。先手は"+COLOR_NAME[starter]);
@@ -975,7 +1008,7 @@ $("reset-btn").addEventListener("click", function(){
   if(!app.state || app.state.winner) return;
   if(app.mode==="local"){
     if(!app.resetArmed){ app.resetArmed=true; render(); toast("もう一度押すと最初からになるよ"); return; }
-    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0);
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0, app.state.winTarget||0);
     app.selection=null; app.resetArmed=false; render(); return;
   }
   if(app.spectator) return;
@@ -986,7 +1019,7 @@ $("reset-btn").addEventListener("click", function(){
   }
   if(!presenceFresh(opp)){
     if(!app.resetArmed){ app.resetArmed=true; render(); toast("相手がいないので、もう一度押すと最初からになるよ"); return; }
-    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0);
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0, app.state.winTarget||0);
     app.selection=null; app.resetArmed=false; publishState(); return;
   }
   app.state=cloneState(app.state); app.state.resetReq=app.myColor; publishState();
@@ -994,7 +1027,7 @@ $("reset-btn").addEventListener("click", function(){
 });
 function answerReset(accept){
   if(accept){
-    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0);
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0, app.state.winTarget||0);
     app.selection=null;
   }else{
     app.state=cloneState(app.state); app.state.resetReq=null;
@@ -1049,6 +1082,9 @@ function render(){
   /* scores + turn highlight */
   $("score-o-n").textContent=s.scores.o||0;
   $("score-b-n").textContent=s.scores.b||0;
+  var wt=$("win-target");
+  wt.classList.toggle("hidden", !s.winTarget);
+  if(s.winTarget) wt.textContent=s.winTarget+"勝先取";
   $("score-o").classList.toggle("turn", !s.winner && s.turn==="o");
   $("score-b").classList.toggle("turn", !s.winner && s.turn==="b");
 
@@ -1057,10 +1093,16 @@ function render(){
   if(s.winner){
     var mine = app.mode==="online" && app.myColor===s.winner;
     var theirs = app.mode==="online" && app.myColor && app.myColor!==s.winner;
-    main.textContent = mine ? "あなたの勝ち！" : theirs ? "相手の勝ち" : COLOR_NAME[s.winner]+"の勝ち！";
-    sub.textContent = s.winReason==="reveal"
-      ? "動かした下から相手の3つ並びが現れたよ"
-      : COLOR_NAME[s.winner]+"が3つ並べたよ";
+    if(s.matchWinner){
+      main.textContent = mine ? "あなたの勝ち！🏆" : theirs ? "相手の勝ち🏆" : COLOR_NAME[s.winner]+"の勝ち！🏆";
+      sub.textContent = s.winTarget+"勝先取を達成したよ（"+s.scores.o+"勝 - "+s.scores.b+"勝）";
+    }else{
+      main.textContent = mine ? "あなたの勝ち！" : theirs ? "相手の勝ち" : COLOR_NAME[s.winner]+"の勝ち！";
+      sub.textContent = (s.winReason==="reveal"
+        ? "動かした下から相手の3つ並びが現れたよ"
+        : COLOR_NAME[s.winner]+"が3つ並べたよ")
+        + (s.winTarget ? "。あと"+(s.winTarget-s.scores[s.winner])+"勝で全体の勝ち" : "");
+    }
   }else if(app.mode==="local"){
     main.textContent=COLOR_NAME[s.turn]+"の番";
     sub.textContent=app.selection ? "置く場所をタップ" : "手持ちか盤上のゴブラーを選んでね";
@@ -1168,6 +1210,7 @@ function render(){
 
   /* controls */
   $("rematch-btn").classList.toggle("hidden", !s.winner || (app.mode==="online" && app.spectator));
+  $("rematch-btn").textContent = s.matchWinner ? "スコアをリセットして新しい対戦" : "もう1回対戦";
   var resetBtn=$("reset-btn");
   resetBtn.classList.toggle("hidden", !!s.winner || (app.mode==="online" && app.spectator));
   resetBtn.textContent = app.resetArmed ? "本当に最初からにする"
