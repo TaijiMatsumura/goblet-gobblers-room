@@ -101,6 +101,19 @@
   .score{display:flex; justify-content:center; gap:10px; margin-top:10px; flex-wrap:wrap}
   .score .s{display:inline-flex; align-items:center; gap:7px; font-weight:800; font-size:14px; background:var(--card2); border-radius:999px; padding:6px 14px}
   .score .s.turn{outline:3px solid var(--green); outline-offset:1px}
+  .timer{margin-top:10px}
+  .timer .timer-text{font-weight:800; font-size:14px; color:var(--sub)}
+  .timer .timer-text.urgent{color:var(--danger)}
+  .timer .bar{height:8px; border-radius:999px; background:var(--card2); border:1px solid var(--line); overflow:hidden; margin-top:5px}
+  .timer .bar i{display:block; height:100%; background:var(--green); border-radius:999px; transition:width .25s linear}
+  .timer .bar i.urgent{background:var(--danger)}
+  input.seconds{
+    width:110px; font-family:inherit; font-size:16px; font-weight:800; text-align:center;
+    padding:10px 6px; border-radius:14px; border:2px solid var(--line);
+    background:var(--card2); color:var(--ink); min-height:48px;
+  }
+  input.seconds:focus{outline:3px solid var(--green); outline-offset:1px}
+  .custom-row{display:flex; align-items:center; gap:8px; margin-top:8px; font-weight:800; font-size:14px; color:var(--sub)}
   .banner{
     border-radius:14px; padding:12px 14px; font-weight:800; font-size:14px; line-height:1.65; margin-bottom:12px;
     background:var(--green-soft); border:1px solid var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap;
@@ -124,6 +137,11 @@
     font-size:12px; font-weight:800; border-radius:999px; padding:2px 8px; pointer-events:none;
   }
   .piece-btn.empty{opacity:.22; filter:grayscale(.6)}
+  .piece-btn .size-label{
+    position:absolute; left:0; bottom:-2px; background:var(--card); color:var(--sub);
+    border:1px solid var(--line); font-size:11px; font-weight:800; border-radius:999px;
+    padding:1px 7px; pointer-events:none;
+  }
   @media (max-width:430px){
     .reserve .who{min-width:96px; font-size:13px}
     .piece-btn{width:62px;height:62px}
@@ -211,6 +229,16 @@
         <button data-color="o" aria-pressed="true"><span class="dot o"></span>オレンジ（先手）</button>
         <button data-color="b" aria-pressed="false"><span class="dot b"></span>あお（後手）</button>
       </div>
+      <div class="field-label">1ターンの制限時間（時間切れで相手の番になる）</div>
+      <div class="seg" id="create-limit">
+        <button data-limit="0" aria-pressed="true">なし</button>
+        <button data-limit="15" aria-pressed="false">15秒</button>
+        <button data-limit="30" aria-pressed="false">30秒</button>
+        <button data-limit="60" aria-pressed="false">60秒</button>
+      </div>
+      <div class="custom-row">または自分で決める
+        <input class="seconds" id="create-limit-custom" type="number" inputmode="numeric" min="5" max="600" placeholder="秒" aria-label="制限時間（秒）">秒
+      </div>
       <button class="btn big" id="do-create">この部屋で待つ</button>
       <p class="note">盤面は公開の中継サーバー（MQTT）を通して同期されるよ。コードを知っている人は誰でも入れるから、知らない人にコードを渡さないでね。個人情報は送られないよ。</p>
     </div>
@@ -226,12 +254,23 @@
         <button data-color="b" aria-pressed="false"><span class="dot b"></span>あお</button>
       </div>
       <button class="btn big" id="do-join">部屋に入る</button>
+      <p class="note">制限時間は部屋を作った人の設定になるよ。時間切れになると、置かずに相手の番へ交代するよ。</p>
       <p class="note">まだ誰もいないコードなら、そのまま新しい部屋として始まるよ。両方の色が埋まっている部屋では観戦になるよ。</p>
     </div>
 
     <div class="panel hidden" id="panel-local">
       <h2>同じ端末でふたり対戦</h2>
       <p>通信なしで、この画面を交代でタップして遊ぶモード。ルールの確認や、相手を待つ間の練習にも。</p>
+      <div class="field-label">1ターンの制限時間（時間切れで相手の番になる）</div>
+      <div class="seg" id="local-limit">
+        <button data-limit="0" aria-pressed="true">なし</button>
+        <button data-limit="15" aria-pressed="false">15秒</button>
+        <button data-limit="30" aria-pressed="false">30秒</button>
+        <button data-limit="60" aria-pressed="false">60秒</button>
+      </div>
+      <div class="custom-row">または自分で決める
+        <input class="seconds" id="local-limit-custom" type="number" inputmode="numeric" min="5" max="600" placeholder="秒" aria-label="制限時間（秒）">秒
+      </div>
       <button class="btn big" id="do-local">対戦をはじめる</button>
     </div>
 
@@ -245,6 +284,7 @@
         <li>ゴブラーは空きマスか、<b>自分より小さいゴブラーの上</b>に重ねて置ける（相手のも自分のも）。下のゴブラーは隠れて見えなくなるよ。</li>
         <li>自分の色が縦・横・斜めに<b>3つ並んだら勝ち</b>。</li>
         <li>注意：自分のゴブラーを動かしたときに下から<b>相手の3つ並びが現れたら、その場で相手の勝ち</b>。ただし動かしたゴブラーで、その並びのどれかをすぐ覆って崩せばセーフ。</li>
+        <li>制限時間を設定した対戦では、時間切れになると置かずに相手の番へ交代するよ。</li>
       </ul>
     </details>
   </section>
@@ -262,6 +302,10 @@
     <div class="status" aria-live="polite">
       <div class="main" id="status-main">準備中…</div>
       <div class="sub" id="status-sub"></div>
+      <div class="timer hidden" id="timer">
+        <div class="timer-text" id="timer-text"></div>
+        <div class="bar"><i id="timer-bar" style="width:100%"></i></div>
+      </div>
       <div class="score">
         <span class="s" id="score-o"><span class="dot o"></span>オレンジ <b id="score-o-n">0</b>勝</span>
         <span class="s" id="score-b"><span class="dot b"></span>あお <b id="score-b-n">0</b>勝</span>
@@ -292,6 +336,7 @@
       <li>自分の色が縦・横・斜めに<b>3つ並んだら勝ち</b>。</li>
       <li>自分のゴブラーを動かして下から<b>相手の3つ並びが現れたら相手の勝ち</b>。ただし動かしたゴブラーでその並びの1つをすぐ覆えば崩せるよ。覆えるマスは赤枠で示すね。</li>
       <li>通信対戦では、同じ部屋コード・同じ色で入り直せば盤面はそのまま。両方の色が埋まっているときに入った人は観戦になるよ。</li>
+      <li>制限時間を設定した対戦では、時間切れになると置かずに相手の番へ交代するよ。残り時間は盤面の上に表示されるよ。</li>
     </ul>
     <button class="btn big" id="help-close">わかった</button>
   </div>
@@ -306,15 +351,27 @@ var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 var COLOR_NAME = { o:"オレンジ", b:"あお" };
 function otherColor(c){ return c === "o" ? "b" : "o"; }
 function emptyBoard(){ var b=[]; for(var i=0;i<9;i++) b.push([]); return b; }
-function newGameState(scores, starter, seq){
+function newGameState(scores, starter, seq, turnLimit){
   return {
     v:1, seq:seq||0, board:emptyBoard(),
     reserves:{ o:[2,2,2], b:[2,2,2] },
     turn:starter||"o", starter:starter||"o",
     winner:null, winLine:null, winReason:null,
     scores:scores||{o:0,b:0}, lastMove:null, resetReq:null,
+    turnLimit:turnLimit||0, turnDeadline:null, lastTimeout:null,
     updatedBy:null, updatedAt:0
   };
+}
+/* Time ran out: the turn passes without a move. Deadline is cleared;
+   the next player's client starts their clock. */
+function applyTimeout(state){
+  if(state.winner || !state.turnLimit) return null;
+  var s=cloneState(state);
+  s.lastTimeout=s.turn;
+  s.turn=otherColor(s.turn);
+  s.turnDeadline=null;
+  s.resetReq=null;
+  return s;
 }
 function cloneState(s){ return JSON.parse(JSON.stringify(s)); }
 function topPiece(board, i){ var st=board[i]; return st.length ? st[st.length-1] : null; }
@@ -373,6 +430,7 @@ function applyMove(state, color, sel, dest){
   var myLines=linesFor(s.board, color);
   s.lastMove={color:color, kind:sel.kind, from:(sel.kind==="board"?sel.from:null), to:dest, size:size};
   s.resetReq=null;
+  s.turnDeadline=null; s.lastTimeout=null;
   if(revealed.length && oppLines.length){
     /* Lifted piece uncovered an opponent line and the move did not break it. */
     s.winner=opp; s.winLine=oppLines[0]; s.winReason="reveal";
@@ -401,6 +459,11 @@ function validState(s){
   if(s.winReason!==null && s.winReason!=="line" && s.winReason!=="reveal") return false;
   if(s.resetReq!==null && s.resetReq!=="o" && s.resetReq!=="b") return false;
   if(typeof s.updatedAt!=="number" || !isFinite(s.updatedAt) || s.updatedAt<0) return false;
+  /* Timer fields are optional so rooms created by older versions still load. */
+  if(s.turnLimit!==undefined && !isIntIn(s.turnLimit,0,600)) return false;
+  if(s.turnDeadline!==undefined && s.turnDeadline!==null &&
+     (typeof s.turnDeadline!=="number" || !isFinite(s.turnDeadline) || s.turnDeadline<0)) return false;
+  if(s.lastTimeout!==undefined && s.lastTimeout!==null && s.lastTimeout!=="o" && s.lastTimeout!=="b") return false;
   if(s.updatedBy!==null && (typeof s.updatedBy!=="string" || s.updatedBy.length>64)) return false;
   if(!s.scores || !isIntIn(s.scores.o,0,9999) || !isIntIn(s.scores.b,0,9999)) return false;
   if(s.winLine!==null){
@@ -485,7 +548,7 @@ function gobblerSVG(color, size, px){
   var body = color==="o" ? "#f08a3c" : "#2aa3c7";
   var dark = color==="o" ? "#c2531a" : "#146c8a";
   var belly= color==="o" ? "#ffd9ae" : "#bfe9f5";
-  var scale = [0, .58, .8, 1][size];
+  var scale = [0, .44, .7, 1][size];
   var w = Math.round(px*scale), h = Math.round(px*scale);
   var mouth = size===3
     ? '<path d="M32 62 Q50 76 68 62 Q62 78 50 78 Q38 78 32 62Z" fill="#5d2b12"/><path d="M38 66 l4 6 4-6zM54 66 l4 6 4-6z" fill="#fff"/>'
@@ -529,6 +592,25 @@ function topicForCode(code){
 
 /* ================= lobby wiring ================= */
 var lobbyTab="create", createColor="o", joinColor="auto", pendingCode=generateCode();
+var createLimit=0, localLimit=0;
+function limitWire(segId, inputId, set){
+  var el=$(segId), input=$(inputId);
+  el.querySelectorAll("button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      el.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
+      btn.setAttribute("aria-pressed","true");
+      input.value="";
+      set(parseInt(btn.getAttribute("data-limit"),10));
+    });
+  });
+  input.addEventListener("input", function(){
+    var v=parseInt(input.value,10);
+    if(isFinite(v) && v>0){
+      el.querySelectorAll("button").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
+      set(Math.max(5, Math.min(600, v)));
+    }
+  });
+}
 function showTab(tab){
   lobbyTab=tab;
   ["create","join","local"].forEach(function(t){
@@ -552,13 +634,15 @@ function segWire(id, cb){
 }
 segWire("create-color", function(c){ createColor=c; });
 segWire("join-color", function(c){ joinColor=c; });
+limitWire("create-limit", "create-limit-custom", function(v){ createLimit=v; });
+limitWire("local-limit", "local-limit-custom", function(v){ localLimit=v; });
 function refreshPendingCode(){ $("new-code").textContent=formatCode(pendingCode); }
 refreshPendingCode();
 $("regen-code").addEventListener("click", function(){ pendingCode=generateCode(); refreshPendingCode(); });
 $("copy-code").addEventListener("click", function(){
   copyText(formatCode(pendingCode), "部屋コードをコピーしたよ");
 });
-$("do-create").addEventListener("click", function(){ joinRoom(pendingCode, createColor); });
+$("do-create").addEventListener("click", function(){ joinRoom(pendingCode, createColor, createLimit); });
 $("do-join").addEventListener("click", function(){
   var code=normalizeCode($("join-code").value);
   if(code.length!==12){ lobbyError("部屋コードは12文字だよ。入力を確認してね。"); return; }
@@ -604,7 +688,8 @@ function publishState(){
   }
   render();
 }
-function joinRoom(code, preferred){
+function joinRoom(code, preferred, turnLimit){
+  app.pendingLimit=turnLimit||0;
   if(app.joining) return;
   if(typeof mqtt==="undefined"){
     lobbyError("通信用の部品を読み込めなかった。ネット接続を確認して再読み込みしてね。「同じ端末で」モードはそのまま遊べるよ。");
@@ -684,7 +769,7 @@ function enterRoom(client, preferred, existingState, presence){
   app.joining=false; setBusy(false);
   app.mode="online";
   app.presence={ o:presence.o||null, b:presence.b||null };
-  app.state = existingState || newGameState({o:0,b:0}, "o", 0);
+  app.state = existingState || newGameState({o:0,b:0}, "o", 0, app.pendingLimit||0);
   app.selection=null; app.resetArmed=false;
 
   var fresh={ o:presenceFresh("o"), b:presenceFresh("b") };
@@ -723,7 +808,11 @@ function adoptRemoteState(data){
     (data.seq===app.state.seq && data.updatedBy!==app.myId && (data.updatedAt||0) > (app.state.updatedAt||0));
   if(!newer) return;
   var prevLast = app.state.lastMove;
+  var prevTimeout = app.state.lastTimeout;
   app.state=data;
+  if(data.lastTimeout && data.lastTimeout!==prevTimeout && data.updatedBy!==app.myId){
+    toast(COLOR_NAME[data.lastTimeout]+"が時間切れ。番が交代したよ");
+  }
   app.selection=null; app.resetArmed=false;
   if(data.lastMove && JSON.stringify(data.lastMove)!==JSON.stringify(prevLast)){
     app.lastPopCell=data.lastMove.to;
@@ -758,7 +847,7 @@ $("copy-room").addEventListener("click", function(){
 /* ================= local mode ================= */
 function startLocal(){
   app.mode="local"; app.myColor=null; app.spectator=false;
-  app.state=newGameState({o:0,b:0},"o",0);
+  app.state=newGameState({o:0,b:0},"o",0,localLimit);
   app.selection=null; app.resetArmed=false;
   $("lobby").classList.add("hidden");
   $("game").classList.remove("hidden");
@@ -816,12 +905,68 @@ function doMove(dest){
   }
 }
 
+/* ================= turn timer ================= */
+/* The clock for a turn is started by the player whose turn it is
+   (local mode: this device), once both players are present online.
+   Only that same client enforces the timeout, so the two devices
+   never publish competing passes. */
+function timerShouldRun(){
+  var s=app.state;
+  if(!s || s.winner || !s.turnLimit) return false;
+  if(app.mode==="local") return true;
+  if(app.mode!=="online" || !app.connected || app.spectator) return false;
+  return app.myColor===s.turn && presenceFresh(otherColor(app.myColor));
+}
+function maybeStartTimer(){
+  var s=app.state;
+  if(!s || s.turnDeadline || !timerShouldRun()) return;
+  s.turnDeadline=Date.now()+s.turnLimit*1000;
+  if(app.mode==="online") publishState(); else render();
+}
+function doTimeout(){
+  var next=applyTimeout(app.state);
+  if(!next) return;
+  app.state=next; app.selection=null; app.resetArmed=false;
+  toast("時間切れ！"+COLOR_NAME[next.turn]+"の番になったよ");
+  if(app.mode==="online") publishState(); else render();
+}
+function updateTimerUI(){
+  var s=app.state, box=$("timer");
+  if(!s || !s.turnLimit || s.winner){ box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  var text=$("timer-text"), bar=$("timer-bar");
+  if(!s.turnDeadline){
+    text.textContent="制限時間 "+s.turnLimit+"秒（両方そろったら開始）";
+    text.classList.remove("urgent");
+    bar.style.width="100%"; bar.classList.remove("urgent");
+    return;
+  }
+  var remainMs=Math.max(0, s.turnDeadline-Date.now());
+  var remainSec=Math.ceil(remainMs/1000);
+  var urgent=remainSec<=5;
+  text.textContent=COLOR_NAME[s.turn]+"の残り "+remainSec+"秒";
+  text.classList.toggle("urgent", urgent);
+  bar.style.width=Math.max(0, Math.min(100, remainMs/(s.turnLimit*1000)*100))+"%";
+  bar.classList.toggle("urgent", urgent);
+}
+setInterval(function(){
+  if(!app.state) return;
+  maybeStartTimer();
+  var s=app.state;
+  if(s.turnLimit && s.turnDeadline && !s.winner && Date.now()>=s.turnDeadline){
+    var enforce = app.mode==="local" ||
+      (app.mode==="online" && app.connected && !app.spectator && app.myColor===s.turn);
+    if(enforce) doTimeout();
+  }
+  updateTimerUI();
+}, 250);
+
 /* rematch / reset */
 $("rematch-btn").addEventListener("click", function(){
   if(!app.state) return;
   if(app.mode==="online" && app.spectator) return;
   var starter=otherColor(app.state.starter);
-  app.state=newGameState(app.state.scores, starter, app.state.seq);
+  app.state=newGameState(app.state.scores, starter, app.state.seq, app.state.turnLimit||0);
   app.selection=null; app.resetArmed=false;
   if(app.mode==="online") publishState(); else render();
   toast("新しい対戦。先手は"+COLOR_NAME[starter]);
@@ -830,7 +975,7 @@ $("reset-btn").addEventListener("click", function(){
   if(!app.state || app.state.winner) return;
   if(app.mode==="local"){
     if(!app.resetArmed){ app.resetArmed=true; render(); toast("もう一度押すと最初からになるよ"); return; }
-    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq);
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0);
     app.selection=null; app.resetArmed=false; render(); return;
   }
   if(app.spectator) return;
@@ -841,7 +986,7 @@ $("reset-btn").addEventListener("click", function(){
   }
   if(!presenceFresh(opp)){
     if(!app.resetArmed){ app.resetArmed=true; render(); toast("相手がいないので、もう一度押すと最初からになるよ"); return; }
-    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq);
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0);
     app.selection=null; app.resetArmed=false; publishState(); return;
   }
   app.state=cloneState(app.state); app.state.resetReq=app.myColor; publishState();
@@ -849,7 +994,7 @@ $("reset-btn").addEventListener("click", function(){
 });
 function answerReset(accept){
   if(accept){
-    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq);
+    app.state=newGameState(app.state.scores, app.state.starter, app.state.seq, app.state.turnLimit||0);
     app.selection=null;
   }else{
     app.state=cloneState(app.state); app.state.resetReq=null;
@@ -882,6 +1027,7 @@ function reserveHTML(color){
     html+='<button class="piece-btn'+(selected?" selected":"")+(n===0?" empty":"")+'" data-reserve="'+color+':'+size+'" '
       +(enabled?"":"disabled")+' aria-label="'+label+'の'+SIZE_NAME[size]+'ゴブラー、残り'+n+'">'
       + gobblerSVG(color,size,66)
+      + '<span class="size-label">'+["","小","中","大"][size]+'</span>'
       + '<span class="count">×'+n+'</span></button>';
   });
   return html+"</div>";
@@ -933,6 +1079,8 @@ function render(){
       ? "相手が考え中…"
       : "相手がまだ来ていないよ。部屋コードを送ってね";
   }
+
+  updateTimerUI();
 
   /* banners */
   var banners="";
